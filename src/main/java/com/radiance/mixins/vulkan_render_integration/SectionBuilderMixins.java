@@ -96,9 +96,10 @@ public abstract class SectionBuilderMixins {
                 matrixStack.translate((float) SectionPos.sectionRelative(blockPos3.getX()),
                     (float) SectionPos.sectionRelative(blockPos3.getY()),
                     (float) SectionPos.sectionRelative(blockPos3.getZ()));
+                RenderType copiedLayer = radiatorlight$copiedTranslucentLayer(modelData, blockState, random);
                 for (RenderType renderLayer : model.getRenderTypes(blockState, random, modelData)) {
                     PBRVertexConsumer bufferBuilder = this.beginBufferBuilding(map, allocatorStorage,
-                        renderLayer);
+                        copiedLayer != null && renderLayer != RenderType.translucent() ? copiedLayer : renderLayer);
                     this.blockRenderer.renderBatched(blockState, blockPos3, renderRegion,
                         matrixStack, bufferBuilder, true, random, modelData, renderLayer);
                 }
@@ -120,6 +121,35 @@ public abstract class SectionBuilderMixins {
         ModelBlockRenderer.clearCache();
         renderData.visibilitySet = chunkOcclusionDataBuilder.resolve();
         cir.setReturnValue(renderData);
+    }
+
+    /**
+     * RadiatorLight: blocks that copy another block (Copycats+, Framed-like mods) keep the copied BlockState in their
+     * ModelData but often declare only solid/cutout render types themselves. When the copied block is translucent
+     * (glass, stained glass, ice...), its quads go to the translucent layer so the path tracer gives them the glass
+     * material instead of an opaque one. Cutout copies stay in the model's own cutout layer (alpha test).
+     */
+    @Unique
+    private RenderType radiatorlight$copiedTranslucentLayer(net.neoforged.neoforge.client.model.data.ModelData modelData,
+        BlockState self, RandomSource random) {
+        if (modelData == null || modelData == net.neoforged.neoforge.client.model.data.ModelData.EMPTY) {
+            return null;
+        }
+        try {
+            for (var property : modelData.getProperties()) {
+                if (modelData.get(property) instanceof BlockState copied && copied != self && !copied.isAir()) {
+                    var copiedModel = this.blockRenderer.getBlockModel(copied);
+                    var types = copiedModel.getRenderTypes(copied, RandomSource.create(42L),
+                        net.neoforged.neoforge.client.model.data.ModelData.EMPTY);
+                    if (types.contains(RenderType.translucent())) {
+                        return RenderType.translucent();
+                    }
+                }
+            }
+        } catch (RuntimeException ignored) {
+            // A model data value we cannot inspect: keep the model's own layers.
+        }
+        return null;
     }
 
     @Unique

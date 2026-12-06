@@ -1238,6 +1238,11 @@ public class EntityProxy {
         return List.copyOf(data);
     }
 
+    private static boolean isAdditiveTransparency(String shard) {
+        return shard.contains("additive_transparency") || shard.contains("lightning_transparency")
+            || shard.contains("glint_transparency");
+    }
+
     public static boolean isWorldRenderCaptureActive() {
         return worldRenderCapture != null;
     }
@@ -1246,9 +1251,15 @@ public class EntityProxy {
         if (worldRenderCapture == null) {
             return false;
         }
-        String content = layer instanceof RenderType.CompositeRenderType composite
-            && composite.state.depthTestState.functionName.equals("always")
-            ? "/world_overlay/through" : "/world_overlay/default";
+        boolean through = layer instanceof RenderType.CompositeRenderType composite
+            && composite.state.depthTestState.functionName.equals("always");
+        // RadiatorLight: additive blending (lightning, glint, glow effects such as Ranks crate rays) gets its own
+        // overlay pipeline; drawn with alpha blending, black-backed additive effects came out as black shapes.
+        boolean additive = layer instanceof RenderType.CompositeRenderType composite2
+            && isAdditiveTransparency(String.valueOf(composite2.state.transparencyState));
+        String content = additive
+            ? (through ? "/world_overlay/additive_through" : "/world_overlay/additive")
+            : (through ? "/world_overlay/through" : "/world_overlay/default");
         // RadiatorLight: copy now. The mesh borrows a shared BufferSource builder that the next batch of this stage
         // reuses, so it must not be read later in queueBuild ("Buffer is no longer valid").
         MeshData copy = selfTestUpstreamCapture ? mesh
