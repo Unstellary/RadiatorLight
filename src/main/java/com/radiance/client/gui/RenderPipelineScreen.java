@@ -28,7 +28,7 @@ import net.minecraft.resources.ResourceLocation;
 
 public class RenderPipelineScreen extends Screen {
 
-    private static final ResourceLocation GEAR_TEX = ResourceLocation.fromNamespaceAndPath(Radiance.MOD_ID,
+    private static final ResourceLocation GEAR_TEX = ResourceLocation.fromNamespaceAndPath(Radiance.ASSET_NAMESPACE,
         "textures/gui/render_pipeline/gear.png");
 
     private static final Map<String, Integer> FORMAT_COLORS = Map.of("R8G8B8A8_SRGB", 0xFF4EA5FF,

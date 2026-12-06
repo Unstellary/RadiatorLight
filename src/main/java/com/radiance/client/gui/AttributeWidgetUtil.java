@@ -28,7 +28,7 @@ import org.joml.Vector2ic;
 
 final class AttributeWidgetUtil {
 
-    private static final ResourceLocation RESET_TEX = ResourceLocation.fromNamespaceAndPath(Radiance.MOD_ID,
+    private static final ResourceLocation RESET_TEX = ResourceLocation.fromNamespaceAndPath(Radiance.ASSET_NAMESPACE,
         "textures/gui/reset.png");
     static final String DEFAULT_GROUP = "shader_pack_settings_screen.group.general";
 

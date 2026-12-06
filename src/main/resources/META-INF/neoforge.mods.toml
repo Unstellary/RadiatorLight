@@ -1,18 +1,20 @@
 modLoader="javafml"
 loaderVersion="${loader_version_range}"
 license="GPL-3.0"
-issueTrackerURL="https://github.com/Minecraft-Radiance/Radiance/issues"
 
 [[mods]]
-modId="radiance"
+modId="radiatorlight"
 version="${mod_version}"
-displayName="Radiance"
-displayURL="https://www.minecraft-radiance.com/"
+displayName="RadiatorLight"
+displayURL="https://github.com/Minecraft-Radiance/Radiance"
 logoFile="assets/radiance/icon.png"
-authors="LJIONG, Interstellarss"
+authors="LJIONG, Interstellarss (Radiance)"
+credits="RadiatorLight is a fork of Radiance by LJIONG and Interstellarss, licensed under GPL-3.0. Fork changes: Sable 2.0.6 support, clean start-up compatibility gate for the Create France modpack."
 displayTest="IGNORE_ALL_VERSION"
 description='''
-A Minecraft mod that uses modern Vulkan C++ as its backend renderer.
+Fork of Radiance: a Vulkan C++ path-traced world renderer for Minecraft.
+RadiatorLight targets Sable 2.0.6 / Create Aeronautics and stays inert (with a clear message) when an incompatible renderer such as Sodium, Iris or Voxy is installed.
+Client-side only.
 '''
 
 [[mixins]]
@@ -21,37 +23,40 @@ config="radiance.mixins.json"
 [[accessTransformers]]
 file="META-INF/accesstransformer.cfg"
 
-[[dependencies.radiance]]
+[[dependencies.radiatorlight]]
 modId="neoforge"
 type="required"
-versionRange="[${neo_version},)"
+versionRange="${neo_version_range}"
 ordering="NONE"
 side="CLIENT"
 
-[[dependencies.radiance]]
+[[dependencies.radiatorlight]]
 modId="minecraft"
 type="required"
 versionRange="[${minecraft_version}]"
 ordering="NONE"
 side="CLIENT"
 
-[[dependencies.radiance]]
-modId="distanthorizons"
-type="optional"
-versionRange="[3.3.1],[3.3.2]"
-ordering="NONE"
-side="CLIENT"
-
-[[dependencies.radiance]]
-modId="flywheel"
-type="optional"
-versionRange="[1.0.1,1.0.6-44]"
-ordering="NONE"
-side="CLIENT"
-
-[[dependencies.radiance]]
+# Optional integrations. Versions are checked at start-up by RadiatorLightCompat instead of here, so that an
+# unsupported version disables the matching integration (or RadiatorLight itself) with a log message instead of
+# blocking the game: Sable [2.0.5,3.0) with an API check, Flywheel [1.0.1,1.1), Distant Horizons 3.3.1 / 3.3.2.
+[[dependencies.radiatorlight]]
 modId="sable"
 type="optional"
-versionRange="[2.0.5]"
+versionRange="*"
+ordering="AFTER"
+side="CLIENT"
+
+[[dependencies.radiatorlight]]
+modId="flywheel"
+type="optional"
+versionRange="*"
+ordering="AFTER"
+side="CLIENT"
+
+[[dependencies.radiatorlight]]
+modId="distanthorizons"
+type="optional"
+versionRange="*"
 ordering="NONE"
 side="CLIENT"

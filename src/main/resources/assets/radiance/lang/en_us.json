@@ -257,5 +257,7 @@
   "render_pipeline.module.nrd.attribute.direct_min_hit_distance_weight.description": "Minimum RELAX hit-distance weight for direct-light spatial filtering.",
   "render_pipeline.module.nrd.attribute.direct_hit_distance_reconstruction_mode.description": "Reconstructs missing reflection hit distance used by direct-specular reprojection.",
   "render_pipeline.module.nrd.attribute.direct_enable_anti_firefly.description": "Enables RELAX anti-firefly filtering for direct lighting.",
-  "render_pipeline.module.nrd.attribute.return_history_length_instead_of_occlusion.description": "Writes history length to the output alpha channel instead of normalized occlusion."
+  "render_pipeline.module.nrd.attribute.return_history_length_instead_of_occlusion.description": "Writes history length to the output alpha channel instead of normalized occlusion.",
+  "radiatorlight.incompatible.title": "RadiatorLight is disabled",
+  "radiatorlight.incompatible.body": "Incompatible renderer installed: %s. The game uses its normal renderer. See latest.log."
 }

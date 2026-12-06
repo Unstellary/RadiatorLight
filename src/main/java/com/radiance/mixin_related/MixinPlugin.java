@@ -1,6 +1,7 @@
 package com.radiance.mixin_related;
 
 import com.radiance.client.mod_support.ModSupport;
+import com.radiance.compat.RadiatorLightCompat;
 import java.util.List;
 import java.util.Set;
 import org.objectweb.asm.tree.ClassNode;
@@ -13,6 +14,8 @@ public class MixinPlugin implements IMixinConfigPlugin {
 
     @Override
     public void onLoad(String mixinPackage) {
+        // RadiatorLight: stay fully inert (no mixin at all) when an incompatible renderer is installed.
+        ENABLED = RadiatorLightCompat.ACTIVE;
     }
 
     @Override

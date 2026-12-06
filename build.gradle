@@ -298,7 +298,7 @@ neoForge {
     }
 
     mods {
-        radiance {
+        radiatorlight {
             sourceSet(sourceSets.main)
             sourceSet(sourceSets.distantHorizons332)
         }
@@ -348,7 +348,8 @@ dependencies {
         }
     }
     compileOnly "dev.engine-room.flywheel:flywheel-neoforge-1.21.1:1.0.6-44"
-    sableCompile("maven.modrinth:sable:U678xqle") { transitive = false }
+    // Sable 2.0.6+mc1.21.1 (upstream used U678xqle = 2.0.5)
+    sableCompile("maven.modrinth:sable:fg9dTRz9") { transitive = false }
     compileOnly files(provider {
         zipTree(configurations.sableCompile.singleFile).matching { include 'META-INF/jarjar/*.jar' }.files
     })
@@ -374,6 +375,7 @@ processResources {
     inputs.property "version", project.version
     inputs.property "minecraft_version", project.minecraft_version
     inputs.property "neo_version", project.neo_version
+    inputs.property "neo_version_range", project.neo_version_range
     inputs.property "loader_version_range", project.loader_version_range
     inputs.property "radianceProfiler", profilerEnabled
     inputs.property "radianceUiBackend", uiBackend
@@ -382,7 +384,7 @@ processResources {
     filesMatching("META-INF/neoforge.mods.toml") {
         expand "mod_version": project.version,
                 "minecraft_version": project.minecraft_version,
-                "neo_version": project.neo_version,
+                "neo_version_range": project.neo_version_range,
                 "loader_version_range": project.loader_version_range
     }
 }

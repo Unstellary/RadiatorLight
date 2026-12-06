@@ -257,5 +257,7 @@
   "render_pipeline.module.nrd.attribute.direct_min_hit_distance_weight.description": "直射光空间过滤使用的 RELAX 最小命中距离权重。",
   "render_pipeline.module.nrd.attribute.direct_hit_distance_reconstruction_mode.description": "重建直射高光重投影使用的缺失反射命中距离。",
   "render_pipeline.module.nrd.attribute.direct_enable_anti_firefly.description": "为直射光启用 RELAX 抗亮噪点过滤。",
-  "render_pipeline.module.nrd.attribute.return_history_length_instead_of_occlusion.description": "输出 alpha 通道写入历史长度，而不是归一化遮蔽。"
+  "render_pipeline.module.nrd.attribute.return_history_length_instead_of_occlusion.description": "输出 alpha 通道写入历史长度，而不是归一化遮蔽。",
+  "radiatorlight.incompatible.title": "RadiatorLight 已禁用",
+  "radiatorlight.incompatible.body": "检测到不兼容的渲染模组：%s。游戏将使用常规渲染器。详见 latest.log。"
 }

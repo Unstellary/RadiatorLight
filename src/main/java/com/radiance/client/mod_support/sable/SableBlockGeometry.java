@@ -1,6 +1,7 @@
 package com.radiance.client.mod_support.sable;
 
 import com.radiance.client.proxy.world.EntityProxy;
+import com.radiance.compat.RadiatorLightCompat;
 import dev.ryanhcode.sable.sublevel.ClientSubLevel;
 import dev.ryanhcode.sable.sublevel.render.SubLevelRenderData;
 import net.minecraft.client.Camera;
@@ -25,14 +26,27 @@ public final class SableBlockGeometry extends EntityProxy.BlockGeometrySource im
     }
 
     @Override
-    protected boolean ready() { return subLevel.isFinalized() && !subLevel.isRemoved(); }
+    protected boolean ready() {
+        // RadiatorLight: once the integration has failed, stop drawing instead of crashing every frame.
+        if (!RadiatorLightCompat.sableActive()) return false;
+        try {
+            return subLevel.isFinalized() && !subLevel.isRemoved();
+        } catch (LinkageError error) {
+            RadiatorLightCompat.sableFailure(error);
+            return false;
+        }
+    }
 
     @Override
     protected void updateTransform(float partialTick) {
-        var pose = subLevel.renderPose(partialTick);
-        var center = pose.rotationPoint();
-        localToWorld.translation(pose.position()).rotate(pose.orientation()).scale(pose.scale())
-            .translate(-center.x(), -center.y(), -center.z());
+        try {
+            var pose = subLevel.renderPose(partialTick);
+            var center = pose.rotationPoint();
+            localToWorld.translation(pose.position()).rotate(pose.orientation()).scale(pose.scale())
+                .translate(-center.x(), -center.y(), -center.z());
+        } catch (LinkageError error) {
+            RadiatorLightCompat.sableFailure(error);
+        }
     }
 
     @Override

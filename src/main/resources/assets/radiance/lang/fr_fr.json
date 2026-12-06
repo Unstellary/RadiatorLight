@@ -1,0 +1,4 @@
+{
+  "radiatorlight.incompatible.title": "RadiatorLight est désactivé",
+  "radiatorlight.incompatible.body": "Moteur de rendu incompatible installé : %s. Le jeu utilise son rendu normal. Voir latest.log."
+}
