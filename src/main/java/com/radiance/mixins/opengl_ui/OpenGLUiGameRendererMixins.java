@@ -51,9 +51,13 @@ public abstract class OpenGLUiGameRendererMixins implements IGameRendererExt {
     protected abstract double getFov(Camera camera, float tickDelta, boolean changingFov);
 
     @Inject(method = "render(Lnet/minecraft/client/DeltaTracker;Z)V",
-        at = @At(value = "HEAD"))
+        at = @At(value = "HEAD"), cancellable = true)
     public void acquireOpenGLUiFrameContext(DeltaTracker renderTickCounter, boolean tick,
         CallbackInfo ci) {
+        if (com.radiance.client.opengl_ui.OpenGLUiBridge.renderingPaused()) {
+            ci.cancel(); // minimized: no native frame at all
+            return;
+        }
         RendererProxy.acquireContext();
     }
 

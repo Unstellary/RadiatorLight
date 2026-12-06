@@ -52,6 +52,7 @@ final class FlywheelProgram implements AutoCloseable {
         for (SourceComponent component : sources) if (!emitted.contains(component)) source.append(component.source()).append('\n');
         source.append("void main() {\n_flw_unpackMaterialProperties(")
             .append(Integer.toUnsignedString(MaterialEncoder.packProperties(material))).append("u, flw_material);\n")
+            .append("const bool radianceUseOverlay = ").append(material.useOverlay()).append(";\n")
             .append("""
             FlwMaterial radianceOriginalMaterial = flw_material;
             flw_vertexId = vertexIndex;
@@ -63,6 +64,13 @@ final class FlywheelProgram implements AutoCloseable {
             flw_vertexNormal = vec3(vertex[13],vertex[14],vertex[15]);
             flw_instanceVertex(_flw_unpackInstance(0u));
             flw_materialVertex();
+            // RadiatorLight: keep the attributes in the ranges the ray-traced entity path accepts. Some instance
+            // shaders reuse attributes their material ignores (Create Tick Controller's chain_link packs two 32-bit
+            // light values into the overlay), which made the whole visual fall back to its ordinary renderer.
+            // Plain comparisons only: the native entity program interpreter rejects SPIR-V opcodes it does not know.
+            if (!radianceUseOverlay) flw_vertexOverlay = ivec2(0, 10);
+            if (flw_vertexOverlay.x < 0 || flw_vertexOverlay.x > 15) flw_vertexOverlay.x = 0;
+            if (flw_vertexOverlay.y < 0 || flw_vertexOverlay.y > 15) flw_vertexOverlay.y = 10;
             result[0]=flw_vertexPos.x/flw_vertexPos.w;
             result[1]=flw_vertexPos.y/flw_vertexPos.w;
             result[2]=flw_vertexPos.z/flw_vertexPos.w;

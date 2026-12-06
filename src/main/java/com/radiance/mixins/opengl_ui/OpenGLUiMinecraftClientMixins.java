@@ -48,11 +48,23 @@ public class OpenGLUiMinecraftClientMixins {
     @Inject(method = "runTick(Z)V", at = @At("HEAD"), cancellable = true)
     public void shouldRenderWorld(boolean tick, CallbackInfo ci) {
         Minecraft client = Minecraft.getInstance();
+        com.radiance.client.opengl_ui.FrameWatchdog.beat();
+        com.radiance.client.opengl_ui.OpenGLUiTextureSync.debugDumpNeverUploaded();
+        if (OpenGLUiBridge.updatePausedState(window.getWindow())) {
+            // Minimized / 0x0: the tick runs, GameRenderer.render is skipped (see OpenGLUiGameRendererMixins).
+            RendererProxy.shouldRenderWorld(false);
+            return;
+        }
         RendererProxy.shouldRenderWorld(
             !client.noRender && client.isGameLoadFinished() && tick && client.level != null);
         if (!OpenGLUiBridge.processPendingResize()) {
             ci.cancel();
         }
+    }
+
+    @Inject(method = "setWindowActive(Z)V", at = @At("TAIL"))
+    private void radiatorlight$focusChanged(boolean focused, CallbackInfo ci) {
+        OpenGLUiBridge.onFocusChanged(focused, window.getWindow());
     }
 
     @Redirect(method = "<init>(Lnet/minecraft/client/main/GameConfig;)V",
@@ -66,6 +78,15 @@ public class OpenGLUiMinecraftClientMixins {
         RenderSystem.initRenderer(debugVerbosity, debugSync);
         OpenGLUiBridge.DeviceIdentity deviceIdentity = OpenGLUiBridge.queryDeviceIdentity();
         RendererProxy.prepareOpenGLPresentationTarget(window);
+        long holdMs = Long.getLong("radiatorlight.test.holdAfterPresentationTargetMs", 0L);
+        if (holdMs > 0L) {
+            // Developer test only: lets an external tool inspect the windows created so far.
+            com.radiance.compat.RadiatorLightCompat.LOGGER.warn("[RadiatorLight] Test mode: holding {} ms after presentation target creation", holdMs);
+            long until = System.currentTimeMillis() + holdMs;
+            while (System.currentTimeMillis() < until) {
+                org.lwjgl.glfw.GLFW.glfwWaitEventsTimeout(0.05);
+            }
+        }
 
         long stackSize = 512 * 1024 * 1024;
         AtomicReference<Throwable> initFailure = new AtomicReference<>();
@@ -101,6 +122,8 @@ public class OpenGLUiMinecraftClientMixins {
 
         // RadiatorLight: textures created before this point get their Vulkan copy now (content, filter, wrap).
         com.radiance.client.opengl_ui.OpenGLUiTextureSync.markNativeReady();
+        com.radiance.client.opengl_ui.WindowGuard.check(window.getWindow(), "after native renderer init");
+        com.radiance.client.opengl_ui.FrameWatchdog.start();
         Pipeline.loadPipeline();
         Pipeline.build();
         RenderSystem.apiDescription = "Vulkan 1.4 + OpenGL UI";

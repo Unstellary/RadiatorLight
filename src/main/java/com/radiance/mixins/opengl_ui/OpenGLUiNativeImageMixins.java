@@ -77,11 +77,23 @@ public abstract class OpenGLUiNativeImageMixins implements
         }
         try {
             INativeImageExt nativeImageExt = (INativeImageExt) this;
-            TextureTarget target = nativeImageExt.radiance$getTarget();
+            // RadiatorLight: NativeImage._upload writes into the texture bound in OpenGL; that is the texture whose
+            // Vulkan copy must receive the pixels. The target attached by the vanilla hooks is only a hint: it is
+            // missing when a mod uploads by itself (crate skins, GeckoLib, custom block entity textures), stale after
+            // the texture was re-created, or wrong when one NativeImage is uploaded into several textures. Each of
+            // those cases left a Vulkan image allocated but never written (random noise in the ray-traced world).
+            OpenGLUiTextureSync.UPLOAD_IN_PROGRESS.set(Boolean.TRUE);
+            int bound = org.lwjgl.opengl.GL11.glGetInteger(org.lwjgl.opengl.GL11.GL_TEXTURE_BINDING_2D);
+            TextureTarget hinted = nativeImageExt.radiance$getTarget();
+            TextureTarget target = TextureTracker.captureTargetOrNull(bound);
             if (target == null || !OpenGLUiTextureSync.tracked(target.id())) {
                 // Not known to Vulkan (yet): the OpenGL upload below still happens; a texture created before the
                 // native renderer was ready is copied from OpenGL as a whole once it is.
                 return;
+            }
+            if (hinted == null || hinted.id() != target.id() || hinted.generation() != target.generation()) {
+                OpenGLUiTextureSync.noteRetarget(target.id(), hinted);
+                nativeImageExt.radiance$setTarget(target);
             }
             TextureTracker.Texture texture = TextureTracker.currentTexture(target);
             if (texture == null) {
@@ -131,6 +143,13 @@ public abstract class OpenGLUiNativeImageMixins implements
                 Profiler.exit();
             }
         }
+    }
+
+    @Inject(method = "_upload(IIIIIIIZZZZ)V", at = @At("RETURN"))
+    private void radiatorlight$uploadDone(int level, int offsetX, int offsetY, int unpackSkipPixels,
+        int unpackSkipRows, int regionWidth, int regionHeight, boolean blur, boolean clamp,
+        boolean mipmap, boolean close, CallbackInfo ci) {
+        OpenGLUiTextureSync.UPLOAD_IN_PROGRESS.set(Boolean.FALSE);
     }
 
     @Inject(method = "close()V", at = @At(value = "HEAD"))

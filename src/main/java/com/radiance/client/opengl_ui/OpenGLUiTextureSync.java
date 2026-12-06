@@ -40,6 +40,11 @@ public final class OpenGLUiTextureSync {
 
     private static volatile boolean nativeReady;
 
+    /** True while NativeImage._upload runs, so its own glTexSubImage2D is not mirrored twice. */
+    public static final ThreadLocal<Boolean> UPLOAD_IN_PROGRESS = ThreadLocal.withInitial(() -> Boolean.FALSE);
+    private static final Map<Integer, int[]> uploadsReceived = new java.util.concurrent.ConcurrentHashMap<>();
+    private static long lastZeroUploadDump = System.nanoTime();
+
     private record Deferred(NativeImage.InternalGlFormat format, int mipLevels, int width, int height) {
     }
 
@@ -102,6 +107,7 @@ public final class OpenGLUiTextureSync {
             return;
         }
         deferred.remove(id);
+        uploadsReceived.put(id, new int[1]);
         TextureProxy.prepareImage(format, id, mipLevels, width, height);
         if (DEBUG) {
             LOGGER.info("texture {} prepare {} -> {} {}x{} mips={}", id, format, vkFormat(format), width, height,
@@ -111,6 +117,7 @@ public final class OpenGLUiTextureSync {
 
     public static synchronized void release(int id) {
         deferred.remove(id);
+        uploadsReceived.remove(id);
         partialUploadCounts.remove(id);
         if (TextureTracker.GLID2Texture.containsKey(id)) {
             TextureProxy.releaseTexture(id);
@@ -168,6 +175,7 @@ public final class OpenGLUiTextureSync {
 
     public static void logUpload(int id, TextureTracker.Texture texture, NativeImage.Format source, int level,
         int offsetX, int offsetY, int width, int height, boolean converted) {
+        uploadsReceived.computeIfAbsent(id, k -> new int[1])[0]++;
         if (!DEBUG) {
             return;
         }
@@ -188,6 +196,97 @@ public final class OpenGLUiTextureSync {
                 texture.format(), texture.width(), texture.height(), width, height, offsetX, offsetY, level, source,
                 conv);
         }
+    }
+
+    public static void noteRetarget(int id, TextureTracker.TextureTarget hinted) {
+        if (DEBUG) {
+            LOGGER.info("texture {} ({}) upload target taken from the OpenGL binding (attached target was {})", id, name(id),
+                hinted == null ? "missing" : hinted.id() + "/gen " + hinted.generation());
+        }
+    }
+
+    /** Texture name as registered in the TextureManager, for logs. */
+    public static String name(int id) {
+        for (Map.Entry<net.minecraft.resources.ResourceLocation, Integer> e : TextureTracker.textureID2GLID.entrySet()) {
+            if (e.getValue() == id) return e.getKey().toString();
+        }
+        return "unnamed";
+    }
+
+    /**
+     * Mirrors a raw glTexSubImage2D (a mod uploading without NativeImage) into the Vulkan copy of the bound texture.
+     * Only 8-bit RGBA / RED data from client memory is handled; uploads from a pixel buffer object are skipped.
+     */
+    public static void mirrorRawSubImage(int target, int level, int x, int y, int width, int height, int format,
+        int type, long pixels) {
+        if (UPLOAD_IN_PROGRESS.get() || !nativeReady || target != GL11.GL_TEXTURE_2D || pixels == 0L
+            || width <= 0 || height <= 0 || type != GL11.GL_UNSIGNED_BYTE) {
+            return;
+        }
+        int bpp = format == GL11.GL_RGBA ? 4 : format == GL11.GL_RED ? 1 : 0;
+        if (bpp == 0 || GL11.glGetInteger(GL30.GL_PIXEL_UNPACK_BUFFER_BINDING) != 0) {
+            return;
+        }
+        int id = GL11.glGetInteger(GL11.GL_TEXTURE_BINDING_2D);
+        TextureTracker.TextureTarget t = TextureTracker.captureTargetOrNull(id);
+        if (t == null || !tracked(id)) {
+            return;
+        }
+        TextureTracker.Texture texture = TextureTracker.currentTexture(t);
+        if (texture == null || level > texture.maxLayer()
+            || x + width > Math.max(1, texture.width() >> level) || y + height > Math.max(1, texture.height() >> level)) {
+            return;
+        }
+        int rowLength = GL11.glGetInteger(GL11.GL_UNPACK_ROW_LENGTH);
+        int skipRows = GL11.glGetInteger(GL11.GL_UNPACK_SKIP_ROWS);
+        int skipPixels = GL11.glGetInteger(GL11.GL_UNPACK_SKIP_PIXELS);
+        int alignment = Math.max(1, GL11.glGetInteger(GL11.GL_UNPACK_ALIGNMENT));
+        int rowPixels = rowLength > 0 ? rowLength : width;
+        long stride = ((long) rowPixels * bpp + alignment - 1) / alignment * alignment;
+        java.nio.ByteBuffer tight = MemoryUtil.memAlloc(width * height * bpp);
+        java.nio.ByteBuffer converted = null;
+        try {
+            long dst = MemoryUtil.memAddress(tight);
+            for (int row = 0; row < height; row++) {
+                MemoryUtil.memCopy(pixels + (skipRows + row) * stride + (long) skipPixels * bpp,
+                    dst + (long) row * width * bpp, (long) width * bpp);
+            }
+            converted = convertIfNeeded(dst, width, bpp, 0, 0, width, height, texture.channel());
+            long src = converted != null ? MemoryUtil.memAddress(converted) : dst;
+            int channels = converted != null ? texture.channel() : bpp;
+            TextureProxy.queueUploadRegion(new TextureProxy.TextureUploadRegion(src, width * height * channels, width,
+                id, 0, 0, x, y, width, height, level, TextureProxy.UPLOAD_KIND_MAIN, channels, t.generation()));
+            TextureProxy.flushUploadBatch();
+            uploadsReceived.computeIfAbsent(id, k -> new int[1])[0]++;
+            if (DEBUG) {
+                LOGGER.info("texture {} ({}) raw glTexSubImage2D mirrored: {}x{} at {},{} mip={} {}", id, name(id), width,
+                    height, x, y, level, bpp == 4 ? "RGBA" : "RED");
+            }
+        } finally {
+            MemoryUtil.memFree(tight);
+            if (converted != null) {
+                MemoryUtil.memFree(converted);
+            }
+        }
+    }
+
+    /** Debug only, every 30 s: Vulkan textures that never received pixels (they show as noise if sampled). */
+    public static void debugDumpNeverUploaded() {
+        if (!DEBUG || System.nanoTime() - lastZeroUploadDump < 30_000_000_000L) {
+            return;
+        }
+        lastZeroUploadDump = System.nanoTime();
+        int listed = 0;
+        for (Map.Entry<Integer, TextureTracker.Texture> e : TextureTracker.GLID2Texture.entrySet()) {
+            int[] n = uploadsReceived.get(e.getKey());
+            if (n == null || n[0] == 0) {
+                if (listed++ < 40) {
+                    LOGGER.info("texture {} ({}) {}x{} {}: 0 uploads received so far", e.getKey(), name(e.getKey()),
+                        e.getValue().width(), e.getValue().height(), e.getValue().format());
+                }
+            }
+        }
+        LOGGER.info("texture summary: {} Vulkan textures, {} without any upload", TextureTracker.GLID2Texture.size(), listed);
     }
 
     // ------------------------------------------------------------------------------------------------ late resync
@@ -281,6 +380,7 @@ public final class OpenGLUiTextureSync {
         TextureProxy.setClamp(id, (wrap == GL12.GL_CLAMP_TO_EDGE
             ? VulkanConstants.VkSamplerAddressMode.VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE
             : VulkanConstants.VkSamplerAddressMode.VK_SAMPLER_ADDRESS_MODE_REPEAT).getValue());
+        uploadsReceived.computeIfAbsent(id, k -> new int[1])[0]++;
         if (DEBUG) {
             LOGGER.info("texture {} RESYNC {} {}x{} mips={} filter mag=0x{} min=0x{} wrap=0x{}", id, texture.format(),
                 d.width(), d.height(), d.mipLevels(), Integer.toHexString(mag), Integer.toHexString(min),

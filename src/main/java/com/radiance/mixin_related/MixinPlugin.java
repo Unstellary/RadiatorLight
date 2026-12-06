@@ -16,6 +16,17 @@ public class MixinPlugin implements IMixinConfigPlugin {
     public void onLoad(String mixinPackage) {
         // RadiatorLight: stay fully inert (no mixin at all) when an incompatible renderer is installed.
         ENABLED = RadiatorLightCompat.ACTIVE;
+        if (ENABLED && RadiatorLightCompat.isLoaded("createtickcontroller")
+            && System.getProperty("ctc.statueBake") == null) {
+            // Create Tick Controller's "Straw Statues bake" replays statues from its own GL buffers and shaders,
+            // which the path tracer never sees (statues invisible, only their shadow). Its documented switch is a
+            // system property read once when CTC's class loads, which is later than this. Set explicitly by the
+            // user (true or false), it is left alone.
+            System.setProperty("ctc.statueBake", "false");
+            org.slf4j.LoggerFactory.getLogger("RadiatorLight").info(
+                "[RadiatorLight] Create Tick Controller statue bake turned off (-Dctc.statueBake=false): its replayed "
+                    + "statues are not visible to the path tracer. Add -Dctc.statueBake=true to keep it.");
+        }
     }
 
     @Override

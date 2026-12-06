@@ -320,6 +320,54 @@ public final class OpenGLUiBridge {
         makeContextCurrent();
     }
 
+    // RadiatorLight: no rendering while the window is minimized / 0x0 (alt-tab out of fullscreen iconifies it).
+    private static volatile boolean renderingPaused = false;
+    private static volatile boolean lastFocus = true;
+
+    public static boolean renderingPaused() {
+        return renderingPaused;
+    }
+
+    public static boolean lastFocus() {
+        return lastFocus;
+    }
+
+    public static void onFocusChanged(boolean focused, long gameWindow) {
+        lastFocus = focused;
+        WindowGuard.check(gameWindow, focused ? "focus gained" : "focus lost");
+    }
+
+    /**
+     * Called at the start of every client tick. @return true when this frame must not be rendered (minimized or 0x0
+     * window). Game ticks still run, so a server connection does not time out.
+     */
+    public static boolean updatePausedState(long gameWindow) {
+        boolean paused = false;
+        if (gameWindow != 0L) {
+            boolean iconified = GLFW.glfwGetWindowAttrib(gameWindow, GLFW.GLFW_ICONIFIED) == GLFW.GLFW_TRUE;
+            int[] w = new int[1];
+            int[] h = new int[1];
+            GLFW.glfwGetFramebufferSize(gameWindow, w, h);
+            paused = iconified || w[0] <= 0 || h[0] <= 0;
+        }
+        if (paused != renderingPaused) {
+            renderingPaused = paused;
+            org.slf4j.LoggerFactory.getLogger("RadiatorLight").info(paused
+                ? "[RadiatorLight] Window minimized: rendering paused (no swapchain acquire/present until it is restored)"
+                : "[RadiatorLight] Window restored: rendering resumed, render targets will be recreated once");
+            if (!paused) {
+                // Recreate the swapchain once for the restored size (the old one is out of date).
+                framebufferResizePending = true;
+                lastFramebufferResizeNanos = System.nanoTime();
+                WindowGuard.check(gameWindow, "window restored");
+            }
+        }
+        if (paused) {
+            GLFW.glfwWaitEventsTimeout(0.02); // keep the window responsive without spinning
+        }
+        return paused;
+    }
+
     public static void onFramebufferSizeChanged() {
         framebufferResizePending = true;
         lastFramebufferResizeNanos = System.nanoTime();
@@ -359,6 +407,7 @@ public final class OpenGLUiBridge {
         }
         framebufferResizePending = false;
         logResize();
+        WindowGuard.check(net.minecraft.client.Minecraft.getInstance().getWindow().getWindow(), "after resize");
         return true;
     }
 
@@ -459,6 +508,12 @@ public final class OpenGLUiBridge {
         if (Profiler.ENABLED) Profiler.enter("java.OpenGLUiBridge.submitCompositedFrame");
         try {
             makeContextCurrent();
+            if (renderingPaused && preparedFrame == null) {
+                // Minimized: nothing was rendered, no native frame is started or presented.
+                uiFramebuffer.unbindWrite();
+                resetFrameState();
+                return;
+            }
             if (preparedFrame == null && OpenGLUiProxy.hasActiveFrame()) {
                 prepareFrame();
             }

@@ -100,6 +100,7 @@ def openglClientMixins = [
     "opengl_ui.OpenGLUiAbstractTextureMixins",
     "opengl_ui.OpenGLUiBufferRendererMixins",
     "opengl_ui.OpenGLUiGameRendererMixins",
+    "opengl_ui.OpenGLUiGlStateManagerMixins",
     "opengl_ui.OpenGLUiMinecraftClientMixins",
     "opengl_ui.OpenGLUiNativeImageMixins",
     "opengl_ui.OpenGLUiRenderSystemMixins",
