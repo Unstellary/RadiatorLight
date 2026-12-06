@@ -1214,6 +1214,30 @@ public class EntityProxy {
         }
     }
 
+    /** Developer self-test only: true replays upstream behaviour (keep the MeshData as received). */
+    private static boolean selfTestUpstreamCapture;
+
+    /**
+     * Developer self-test only: runs {@code render} as a captured world render stage, exactly like
+     * {@link #captureWorldRender}, but returns the captured layers instead of handing them to the native renderer.
+     */
+    public static List<EntityRenderLayer> selfTestCapture(String stage, boolean upstreamBehaviour,
+        Runnable render) {
+        EntityRenderData data = new EntityRenderData(staticEntityKey(0x7FFF0000L), 0, 0, 0, 0,
+            Constants.PostRenderFlags.WORLD_OVERLAY.getValue(), -1, true);
+        worldRenderCapture = data;
+        worldRenderCaptureStage = stage;
+        selfTestUpstreamCapture = upstreamBehaviour;
+        try {
+            render.run();
+        } finally {
+            worldRenderCapture = null;
+            worldRenderCaptureStage = "none";
+            selfTestUpstreamCapture = false;
+        }
+        return List.copyOf(data);
+    }
+
     public static boolean isWorldRenderCaptureActive() {
         return worldRenderCapture != null;
     }
@@ -1227,7 +1251,8 @@ public class EntityProxy {
             ? "/world_overlay/through" : "/world_overlay/default";
         // RadiatorLight: copy now. The mesh borrows a shared BufferSource builder that the next batch of this stage
         // reuses, so it must not be read later in queueBuild ("Buffer is no longer valid").
-        MeshData copy = com.radiance.client.vertex.MeshCapture.copy(mesh, worldRenderCaptureStage);
+        MeshData copy = selfTestUpstreamCapture ? mesh
+            : com.radiance.client.vertex.MeshCapture.copy(mesh, worldRenderCaptureStage);
         if (copy != null) {
             worldRenderCapture.add(new EntityRenderLayer(layer, copy, null, false,
                 content + "@" + worldRenderCaptureStage));

@@ -47,10 +47,79 @@ final class MeshCaptureSelfTest {
             check(!java.util.Arrays.equals(expected, expectedSecond), "test quads differ");
             third.close();
             copy.close();
+            teleportBursts();
             RadiatorLightCompat.LOGGER.warn("[RadiatorLight] Test mode: MeshCapture self-test PASSED "
                 + "(stale mesh reproduces the crash and is skipped; captured copy survives builder reuse)");
         } catch (Throwable t) {
             RadiatorLightCompat.LOGGER.error("[RadiatorLight] Test mode: MeshCapture self-test FAILED", t);
+        }
+    }
+
+    /**
+     * Real path: MultiBufferSource.BufferSource with a shared builder, RenderType.draw intercepted by RadiatorLight's
+     * mixin, world stage capture. One "teleport" = a burst of entity/block entity batches alternating render types in
+     * one stage (each switch makes the BufferSource reuse its shared builder). Then every captured layer is read the
+     * way EntityProxy.queueBuild reads it.
+     */
+    private static void teleportBursts() {
+        // 1) Upstream behaviour (0.1.8): must reproduce the crash.
+        String upstream = burst(true, 1);
+        check(upstream != null && upstream.contains("no longer valid"),
+            "upstream capture must reproduce 'Buffer is no longer valid' (got: " + upstream + ")");
+        RadiatorLightCompat.LOGGER.warn("[RadiatorLight] Test mode: upstream capture reproduced: {}", upstream);
+        // 2) RadiatorLight 0.1.9: 20 teleports in a row, no failure.
+        for (int teleport = 1; teleport <= 20; teleport++) {
+            String failure = burst(false, teleport);
+            check(failure == null, "teleport " + teleport + ": " + failure);
+        }
+        RadiatorLightCompat.LOGGER.warn("[RadiatorLight] Test mode: 20 simulated teleport bursts through BufferSource + "
+            + "RenderType.draw capture: all captured meshes readable");
+    }
+
+    /** @return null when every captured mesh could be read, otherwise the failure message. */
+    private static String burst(boolean upstreamBehaviour, int seed) {
+        net.minecraft.client.renderer.RenderType[] types = {
+            net.minecraft.client.renderer.RenderType.debugQuads(),
+            net.minecraft.client.renderer.RenderType.gui(),
+            net.minecraft.client.renderer.RenderType.guiOverlay()};
+        try (ByteBufferBuilder shared = new ByteBufferBuilder(256)) {
+            net.minecraft.client.renderer.MultiBufferSource.BufferSource source =
+                net.minecraft.client.renderer.MultiBufferSource.immediate(shared);
+            java.util.List<com.radiance.client.proxy.world.EntityProxy.EntityRenderLayer> layers =
+                com.radiance.client.proxy.world.EntityProxy.selfTestCapture("AFTER_BLOCK_ENTITIES", upstreamBehaviour, () -> {
+                    int batches = 60 + seed * 7;
+                    for (int i = 0; i < batches; i++) {
+                        com.mojang.blaze3d.vertex.VertexConsumer vc = source.getBuffer(types[(i + seed) % types.length]);
+                        int quads = 1 + (i % 5);
+                        for (int q = 0; q < quads; q++) {
+                            float z = i + q * 0.01f;
+                            vc.addVertex(0, 0, z).setColor(-1);
+                            vc.addVertex(1, 0, z).setColor(-1);
+                            vc.addVertex(1, 1, z).setColor(-1);
+                            vc.addVertex(0, 1, z).setColor(-1);
+                        }
+                    }
+                    source.endBatch();
+                });
+            String failure = null;
+            for (var layer : layers) {
+                try {
+                    if (failure == null) {
+                        ByteBuffer b = layer.builtBuffer().vertexBuffer();
+                        check(b.remaining() > 0, "empty captured mesh");
+                    }
+                } catch (IllegalStateException | AssertionError e) {
+                    failure = e.getMessage();
+                }
+                try {
+                    layer.builtBuffer().close();
+                } catch (RuntimeException ignored) {
+                }
+            }
+            if (failure == null && layers.isEmpty()) {
+                failure = "nothing was captured (RenderType.draw mixin not active?)";
+            }
+            return failure;
         }
     }
 
