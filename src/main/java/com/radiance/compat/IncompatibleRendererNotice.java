@@ -20,5 +20,11 @@ public final class IncompatibleRendererNotice {
         minecraft.getToasts().addToast(SystemToast.multiline(minecraft, SystemToast.SystemToastId.PERIODIC_NOTIFICATION,
             Component.translatable("radiatorlight.incompatible.title"),
             Component.translatable("radiatorlight.incompatible.body", RadiatorLightCompat.shortBlockerList())));
+        if (!SodiumBridge.report().isEmpty()) {
+            minecraft.getToasts().addToast(SystemToast.multiline(minecraft, SystemToast.SystemToastId.PERIODIC_NOTIFICATION,
+                Component.translatable("radiatorlight.sodium.title"),
+                Component.translatable(SodiumBridge.CONFIGURED.isEmpty() || SodiumBridge.WRITE_ERROR != null
+                    ? "radiatorlight.sodium.body" : "radiatorlight.sodium.body_configured", String.join(", ", SodiumBridge.CONFIGURED))));
+        }
     }
 }

@@ -1,4 +1,7 @@
 {
   "radiatorlight.incompatible.title": "RadiatorLight est désactivé",
-  "radiatorlight.incompatible.body": "Moteur de rendu incompatible installé : %s. Le jeu utilise son rendu normal. Voir latest.log."
+  "radiatorlight.incompatible.body": "Moteur de rendu incompatible installé : %s. Le jeu utilise son rendu normal. Voir latest.log.",
+  "radiatorlight.sodium.title": "Sodium détecté",
+  "radiatorlight.sodium.body": "Retire Sodium et redémarre pour utiliser RadiatorLight. Voir latest.log.",
+  "radiatorlight.sodium.body_configured": "Retire Sodium et redémarre : %s fonctionnera sans lui (config/fml.toml a été mis à jour)."
 }

@@ -172,11 +172,15 @@ public final class RadiatorLightCompat {
             LOGGER.error("[RadiatorLight] RadiatorLight replaces the world renderer and cannot run together with:");
             for (String blocker : BLOCKERS) LOGGER.error("[RadiatorLight]   - {}", blocker);
             LOGGER.error("[RadiatorLight] Remove these mods (or RadiatorLight) to choose which renderer to use.");
+            for (String line : SodiumBridge.report()) LOGGER.error("[RadiatorLight] {}", line);
             LOGGER.error("[RadiatorLight] No RadiatorLight mixin was applied and no native library was loaded.");
             LOGGER.error("==============================================================================");
             return;
         }
         LOGGER.info("[RadiatorLight] Active. {}", SABLE_STATUS);
+        if (mod("create_submarine").isPresent()) {
+            LOGGER.info("[RadiatorLight] Create: Deep Seas runs without Sodium (its vanilla render path, NeoForge dependency override).");
+        }
         if (mod("sable").isPresent() && !SABLE) LOGGER.warn("[RadiatorLight] {}", SABLE_STATUS);
         if (NEEDS_GL_AT_WINDOW_INIT) {
             LOGGER.info("[RadiatorLight] ImmediatelyFast detected: GL capabilities are created during window init (compat patch).");

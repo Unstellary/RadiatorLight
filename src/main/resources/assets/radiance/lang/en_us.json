@@ -259,5 +259,8 @@
   "render_pipeline.module.nrd.attribute.direct_enable_anti_firefly.description": "Enables RELAX anti-firefly filtering for direct lighting.",
   "render_pipeline.module.nrd.attribute.return_history_length_instead_of_occlusion.description": "Writes history length to the output alpha channel instead of normalized occlusion.",
   "radiatorlight.incompatible.title": "RadiatorLight is disabled",
-  "radiatorlight.incompatible.body": "Incompatible renderer installed: %s. The game uses its normal renderer. See latest.log."
+  "radiatorlight.incompatible.body": "Incompatible renderer installed: %s. The game uses its normal renderer. See latest.log.",
+  "radiatorlight.sodium.title": "Sodium detected",
+  "radiatorlight.sodium.body": "Remove Sodium and restart to use RadiatorLight. See latest.log.",
+  "radiatorlight.sodium.body_configured": "Remove Sodium and restart: %s will run without it (config/fml.toml was updated)."
 }
