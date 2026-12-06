@@ -291,6 +291,9 @@ neoForge {
     runs {
         client {
             client()
+            if (providers.gradleProperty("radiatorlightAudit").isPresent()) {
+                systemProperty "radiatorlight.test.audit", "true"
+            }
             additionalRuntimeClasspathConfiguration.dependencies.add(
                 project.dependencies.create("org.yaml:snakeyaml:2.5")
             )

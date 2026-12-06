@@ -1,6 +1,8 @@
 package com.radiance.compat;
 
 import java.io.InputStream;
+import java.nio.file.FileSystem;
+import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -81,6 +83,9 @@ public final class RadiatorLightCompat {
     public static final boolean FLYWHEEL;
     public static final String DISTANT_HORIZONS_VERSION;
     public static final boolean DISTANT_HORIZONS;
+    /** Mods that call OpenGL at the end of Window.&lt;init&gt; (see OpenGLUiWindowMixins). */
+    private static final List<String> GL_AT_WINDOW_INIT_MODS = List.of("immediatelyfast");
+    public static final boolean NEEDS_GL_AT_WINDOW_INIT;
 
     static {
         List<String> blockers = new ArrayList<>();
@@ -113,6 +118,8 @@ public final class RadiatorLightCompat {
                 blockers.add("Flywheel " + version + ": RadiatorLight's Flywheel backend supports " + FLYWHEEL_ACCEPTED_RANGE);
             }
         }
+
+        NEEDS_GL_AT_WINDOW_INIT = GL_AT_WINDOW_INIT_MODS.stream().anyMatch(id -> mod(id).isPresent());
 
         BLOCKERS = Collections.unmodifiableList(blockers);
         ACTIVE = blockers.isEmpty();
@@ -171,8 +178,22 @@ public final class RadiatorLightCompat {
         }
         LOGGER.info("[RadiatorLight] Active. {}", SABLE_STATUS);
         if (mod("sable").isPresent() && !SABLE) LOGGER.warn("[RadiatorLight] {}", SABLE_STATUS);
+        if (NEEDS_GL_AT_WINDOW_INIT) {
+            LOGGER.info("[RadiatorLight] ImmediatelyFast detected: GL capabilities are created during window init (compat patch).");
+        }
         LOGGER.info("[RadiatorLight] Flywheel integration: {}, Distant Horizons integration: {}",
             FLYWHEEL ? "on" : "off", DISTANT_HORIZONS ? "on (" + DISTANT_HORIZONS_VERSION + ")" : "off");
+    }
+
+    /**
+     * Developer test mode only ({@code -Dradiatorlight.test.audit=true}): applies every pending mixin of every mod
+     * right away (loads all target classes), so conflicts are reported even on a GPU that cannot start the path tracer.
+     */
+    public static void runTestAuditIfRequested() {
+        if (!Boolean.getBoolean("radiatorlight.test.audit")) return;
+        LOGGER.warn("[RadiatorLight] Test mode: running Mixin audit");
+        org.spongepowered.asm.mixin.MixinEnvironment.getCurrentEnvironment().audit();
+        LOGGER.warn("[RadiatorLight] Test mode: Mixin audit finished");
     }
 
     /** Runtime safety net: turns the Sable integration off after an unexpected linkage error. */
@@ -225,7 +246,8 @@ public final class RadiatorLightCompat {
      * Abstract methods of {@code SubLevelRenderData} that RadiatorLight's {@code SableBlockGeometry} implements.
      * A new abstract method would make Sable call something RadiatorLight does not implement (AbstractMethodError).
      */
-    private static final Set<String> RENDER_DATA_IMPLEMENTED = Set.of(
+    private static Set<String> renderDataImplemented() {
+        return Set.of(
         "close()V",
         "rebuild()V",
         "isSectionCompiled(III)Z",
@@ -233,7 +255,8 @@ public final class RadiatorLightCompat {
         "compileSections(Lnet/minecraft/client/PrioritizeChunkUpdates;Lnet/minecraft/client/renderer/chunk/RenderRegionCache;Lnet/minecraft/client/Camera;)V",
         "getVisibleSectionCount()I",
         "getSubLevel()L" + CLIENT_SUB_LEVEL + ";"
-    );
+        );
+    }
 
     /** @return null when the Sable classes match what RadiatorLight hooks and calls, otherwise a short reason. */
     private static String checkSableApi() {
@@ -254,7 +277,7 @@ public final class RadiatorLightCompat {
             for (MethodNode m : renderData.methods) {
                 if ((m.access & Opcodes.ACC_ABSTRACT) != 0) abstractMethods.add(m.name + m.desc);
             }
-            abstractMethods.removeAll(RENDER_DATA_IMPLEMENTED);
+            abstractMethods.removeAll(renderDataImplemented());
             if (!abstractMethods.isEmpty()) return "SubLevelRenderData has new abstract methods " + abstractMethods;
             if (!renderData.interfaces.isEmpty() && !renderData.interfaces.equals(List.of("java/io/Closeable")))
                 return "SubLevelRenderData super-interfaces changed " + renderData.interfaces;
@@ -270,18 +293,39 @@ public final class RadiatorLightCompat {
                 return "ClientSubLevel.getPlot() changed";
             return null;
         } catch (Throwable t) {
-            return "API check failed: " + t;
+            StackTraceElement[] st = t.getStackTrace();
+            return "API check failed: " + t + (st.length > 0 ? " at " + st[0] : "");
         }
     }
 
     private static ClassNode read(ModFileInfo file, String internalName) throws Exception {
-        Path path = file.getFile().findResource((internalName + ".class").split("/"));
-        if (path == null || !Files.exists(path)) return null;
-        try (InputStream in = Files.newInputStream(path)) {
-            ClassNode node = new ClassNode();
-            new ClassReader(in).accept(node, ClassReader.SKIP_CODE | ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
-            return node;
+        String entry = internalName + ".class";
+        // 1) Through FML's view of the mod file (may not be usable this early on some FML builds).
+        try {
+            Path path = file.getFile().findResource(entry.split("/"));
+            if (path != null && Files.exists(path)) {
+                try (InputStream in = Files.newInputStream(path)) {
+                    return parse(in);
+                }
+            }
+        } catch (Exception | LinkageError ignored) {
+            // fall through to the raw jar
         }
+        // 2) Straight from the jar file (works for top-level and jar-in-jar mod files).
+        Path jar = file.getFile().getFilePath();
+        try (FileSystem fs = FileSystems.newFileSystem(jar, (ClassLoader) null)) {
+            Path path = fs.getPath(entry);
+            if (!Files.exists(path)) return null;
+            try (InputStream in = Files.newInputStream(path)) {
+                return parse(in);
+            }
+        }
+    }
+
+    private static ClassNode parse(InputStream in) throws java.io.IOException {
+        ClassNode node = new ClassNode();
+        new ClassReader(in).accept(node, ClassReader.SKIP_CODE | ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
+        return node;
     }
 
     private static boolean has(ClassNode node, String name, String desc) {

@@ -59,6 +59,7 @@ public class OpenGLUiMinecraftClientMixins {
         at = @At(value = "INVOKE",
             target = "Lcom/mojang/blaze3d/systems/RenderSystem;initRenderer(IZ)V"))
     public void initOpenGLUiAndNativeRenderer(int debugVerbosity, boolean debugSync) {
+        com.radiance.compat.RadiatorLightCompat.runTestAuditIfRequested();
         RadianceClient.initialize();
 
         OpenGLUiBridge.initializeOpenGLContext();

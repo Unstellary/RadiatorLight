@@ -1,5 +1,7 @@
 package com.radiance.mixins.opengl_ui;
 
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Local;
 import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.platform.NativeImage;
@@ -63,7 +65,10 @@ public abstract class OpenGLUiGameRendererMixins implements IGameRendererExt {
         return instance;
     }
 
-    @Redirect(method = "renderLevel(Lnet/minecraft/client/DeltaTracker;)V",
+    // RadiatorLight compat: @WrapOperation instead of upstream's @Redirect, so other mods can still inject at this
+    // call (Create: Lightworks injects AFTER LevelRenderer.renderLevel). Same behaviour: the original call runs once
+    // with the view matrix pre-multiplied by the pose stack.
+    @WrapOperation(method = "renderLevel(Lnet/minecraft/client/DeltaTracker;)V",
         at = @At(value = "INVOKE",
             target =
                 "Lnet/minecraft/client/renderer/LevelRenderer;renderLevel(Lnet/minecraft/client/DeltaTracker;ZLnet/minecraft/client/Camera;Lnet/minecraft/client/renderer/GameRenderer;Lnet/minecraft/client/renderer/LightTexture;Lorg/joml/Matrix4f;Lorg/joml/Matrix4f;)V"))
@@ -75,11 +80,12 @@ public abstract class OpenGLUiGameRendererMixins implements IGameRendererExt {
         LightTexture lightmapTextureManager,
         Matrix4f viewMatrix,
         Matrix4f projectionMatrix,
+        Operation<Void> original,
         @Local PoseStack matrixStack) {
         Matrix4f b = new Matrix4f(matrixStack.last().pose());
         this.viewMatrix = new Matrix4f(viewMatrix);
         viewMatrix = new Matrix4f(b.mul(viewMatrix));
-        instance.renderLevel(tickCounter, renderBlockOutline, camera, gameRenderer,
+        original.call(instance, tickCounter, renderBlockOutline, camera, gameRenderer,
             lightmapTextureManager, viewMatrix, projectionMatrix);
     }
 

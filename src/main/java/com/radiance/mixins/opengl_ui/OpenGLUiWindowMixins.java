@@ -3,6 +3,7 @@ package com.radiance.mixins.opengl_ui;
 import com.mojang.blaze3d.platform.Window;
 import com.radiance.client.opengl_ui.OpenGLUiBridge;
 import com.radiance.client.proxy.vulkan.WindowProxy;
+import com.radiance.compat.RadiatorLightCompat;
 import java.util.function.IntSupplier;
 import java.util.function.LongSupplier;
 import java.util.function.Supplier;
@@ -86,6 +87,14 @@ public class OpenGLUiWindowMixins {
             target = "Lorg/lwjgl/opengl/GL;createCapabilities()Lorg/lwjgl/opengl/GLCapabilities;",
             remap = false))
     public GLCapabilities cancelGLCreateCapabilities() {
+        // RadiatorLight compat: some mods (ImmediatelyFast) query GL at the end of Window.<init>. Upstream defers
+        // GL capabilities to RenderSystem.initRenderer, which left LWJGL's caps NULL there and crashed natively in
+        // glGetString. When such a mod is present, create the capabilities here on the adopted early-display context;
+        // OpenGLUiBridge.initializeOpenGLContext() is idempotent, so the later call reuses them.
+        if (RadiatorLightCompat.NEEDS_GL_AT_WINDOW_INIT) {
+            OpenGLUiBridge.initializeOpenGLContext();
+            return org.lwjgl.opengl.GL.getCapabilities();
+        }
         return null;
     }
 
