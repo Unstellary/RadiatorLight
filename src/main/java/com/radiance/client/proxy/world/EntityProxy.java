@@ -1186,6 +1186,7 @@ public class EntityProxy {
     }
 
     private static EntityRenderData worldRenderCapture;
+    private static String worldRenderCaptureStage = "none";
     private static final Map<Object, Long> worldRenderKeys = new java.util.IdentityHashMap<>();
 
     public static void captureWorldRender(Object stage, Runnable render) {
@@ -1198,11 +1199,13 @@ public class EntityProxy {
         EntityRenderData data = new EntityRenderData(key, 0, 0, 0, 0,
             Constants.PostRenderFlags.WORLD_OVERLAY.getValue(), -1, true);
         worldRenderCapture = data;
+        worldRenderCaptureStage = String.valueOf(stage);
         try {
             render.run();
             Minecraft.getInstance().renderBuffers().bufferSource().endBatch();
         } finally {
             worldRenderCapture = null;
+            worldRenderCaptureStage = "none";
             if (!data.isEmpty()) {
                 EntityRenderDataList list = new EntityRenderDataList();
                 list.add(data);
@@ -1222,7 +1225,13 @@ public class EntityProxy {
         String content = layer instanceof RenderType.CompositeRenderType composite
             && composite.state.depthTestState.functionName.equals("always")
             ? "/world_overlay/through" : "/world_overlay/default";
-        worldRenderCapture.add(new EntityRenderLayer(layer, mesh, null, false, content));
+        // RadiatorLight: copy now. The mesh borrows a shared BufferSource builder that the next batch of this stage
+        // reuses, so it must not be read later in queueBuild ("Buffer is no longer valid").
+        MeshData copy = com.radiance.client.vertex.MeshCapture.copy(mesh, worldRenderCaptureStage);
+        if (copy != null) {
+            worldRenderCapture.add(new EntityRenderLayer(layer, copy, null, false,
+                content + "@" + worldRenderCaptureStage));
+        }
         return true;
     }
 
@@ -1326,6 +1335,7 @@ public class EntityProxy {
         Constants.Coordinates coordinate,
         boolean normalOffset,
         boolean closeAfterBuild) {
+        dropInvalidLayers(entityRenderDataList);
         if (!isEntityNativeTransferEnabled()) {
             if (closeAfterBuild) {
                 closeUntransferredBuiltBuffers(entityRenderDataList, null);
@@ -1703,6 +1713,36 @@ public class EntityProxy {
         return 0.0f;
     }
 
+    /**
+     * RadiatorLight safety net: a layer whose mesh memory is no longer valid is skipped for this frame (one WARN per
+     * content/stage) instead of crashing the game when its vertices are read.
+     */
+    private static void dropInvalidLayers(EntityRenderDataList entityRenderDataList) {
+        if (entityRenderDataList == null) {
+            return;
+        }
+        boolean dropped = false;
+        for (EntityRenderData data : entityRenderDataList) {
+            dropped |= data.removeIf(layer -> {
+                if (com.radiance.client.vertex.MeshCapture.isValid(layer.builtBuffer())) {
+                    return false;
+                }
+                com.radiance.client.vertex.MeshCapture.warnOnce(String.valueOf(layer.contentName()),
+                    "skipped a " + layer.renderLayer().name + " draw whose buffer is no longer valid");
+                try {
+                    layer.builtBuffer().close();
+                } catch (RuntimeException ignored) {
+                    // already released by its owner
+                }
+                return true;
+            });
+        }
+        if (dropped) {
+            entityRenderDataList.removeIf(java.util.List::isEmpty);
+            entityRenderDataList.recountLayers();
+        }
+    }
+
     private static void freeDirectBuffer(ByteBuffer buffer) {
         if (buffer != null) {
             MemoryUtil.memFree(buffer);
@@ -1984,6 +2024,15 @@ public class EntityProxy {
         public void clear() {
             totalLayersCount = 0;
             super.clear();
+        }
+
+        /** RadiatorLight: recomputes the layer count after layers were removed from the entries. */
+        void recountLayers() {
+            int total = 0;
+            for (EntityRenderData data : this) {
+                total += data.size();
+            }
+            totalLayersCount = total;
         }
 
         public int getTotalLayersCount() {

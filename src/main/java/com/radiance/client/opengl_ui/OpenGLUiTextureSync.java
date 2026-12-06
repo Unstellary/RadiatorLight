@@ -55,9 +55,44 @@ public final class OpenGLUiTextureSync {
 
     // ---------------------------------------------------------------------------------------------------- storage
 
+    /**
+     * Callers whose textures are only ever drawn by the OpenGL UI (never sampled by the Vulkan world): no Vulkan copy
+     * is made. Diorama's GPU map tiles are 512x512 with 6 mip levels, created and destroyed continuously while the
+     * map moves; mirroring them cost a native allocation each and, through TextureUtil.releaseTextureId, they were
+     * never released. Extra packages: {@code -Dradiatorlight.uiOnlyTexturePackages=a.b.,c.d.}
+     */
+    private static final java.util.List<String> UI_ONLY_CALLERS = uiOnlyCallers();
+
+    private static java.util.List<String> uiOnlyCallers() {
+        java.util.List<String> list = new java.util.ArrayList<>(java.util.List.of("dev.diorama.render.gpu."));
+        for (String s : System.getProperty("radiatorlight.uiOnlyTexturePackages", "").split(",")) {
+            if (!s.isBlank()) list.add(s.trim());
+        }
+        return java.util.List.copyOf(list);
+    }
+
+    private static String uiOnlyCaller() {
+        return StackWalker.getInstance().walk(frames -> frames.limit(12)
+            .map(StackWalker.StackFrame::getClassName)
+            .filter(c -> UI_ONLY_CALLERS.stream().anyMatch(c::startsWith))
+            .findFirst().orElse(null));
+    }
+
     public static synchronized void prepareImage(NativeImage.InternalGlFormat format, int id, int mipLevels, int width,
         int height) {
         partialUploadCounts.remove(id);
+        String uiOnly = uiOnlyCaller();
+        if (uiOnly != null) {
+            deferred.remove(id);
+            if (TextureTracker.GLID2Texture.containsKey(id)) {
+                TextureProxy.releaseTexture(id); // OpenGL reused the id of a texture Vulkan knew
+            }
+            if (DEBUG) {
+                LOGGER.info("texture {} prepare {} {}x{} mips={} UI-ONLY (created by {}), no Vulkan copy", id, format,
+                    width, height, mipLevels, uiOnly);
+            }
+            return;
+        }
         if (!nativeReady) {
             deferred.put(id, new Deferred(format, mipLevels, width, height));
             if (DEBUG) {

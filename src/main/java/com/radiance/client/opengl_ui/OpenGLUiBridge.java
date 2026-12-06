@@ -358,7 +358,34 @@ public final class OpenGLUiBridge {
             GLFW.glfwMakeContextCurrent(glContextWindow);
         }
         framebufferResizePending = false;
+        logResize();
         return true;
+    }
+
+    // RadiatorLight: resize diagnostics. Swapchain, render targets and the imported OpenGL surfaces are recreated
+    // here, once per settled resize; a loop (fullscreen/maximised window reporting a new size every frame) is logged.
+    private static final org.slf4j.Logger RESIZE_LOGGER = org.slf4j.LoggerFactory.getLogger("RadiatorLight");
+    private static long resizeCount = 0L;
+    private static long resizeWindowStartNanos = 0L;
+    private static int resizesInWindow = 0;
+    private static boolean resizeLoopWarned = false;
+
+    private static void logResize() {
+        resizeCount++;
+        long now = System.nanoTime();
+        if (now - resizeWindowStartNanos > 10_000_000_000L) {
+            resizeWindowStartNanos = now;
+            resizesInWindow = 0;
+        }
+        resizesInWindow++;
+        com.mojang.blaze3d.platform.Window window = net.minecraft.client.Minecraft.getInstance().getWindow();
+        RESIZE_LOGGER.info("[RadiatorLight] Swapchain and render targets recreated for {}x{} (resize #{})",
+            window.getWidth(), window.getHeight(), resizeCount);
+        if (resizesInWindow > 5 && !resizeLoopWarned) {
+            resizeLoopWarned = true;
+            RESIZE_LOGGER.warn("[RadiatorLight] Render targets were recreated {} times in 10 s. If the window was not being resized, "
+                + "this is a resize loop (please report with this log).", resizesInWindow);
+        }
     }
 
     public static boolean isResizePending() {

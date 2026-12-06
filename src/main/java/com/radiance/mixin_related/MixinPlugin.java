@@ -26,6 +26,9 @@ public class MixinPlugin implements IMixinConfigPlugin {
         if (mixinClassName.startsWith("com.radiance.mixins.mod_support.distant_horizons.")) {
             return ENABLED && ModSupport.DISTANT_HORIZONS;
         }
+        if (mixinClassName.startsWith("com.radiance.mixins.mod_support.createtickcontroller.")) {
+            return ENABLED && RadiatorLightCompat.isLoaded("createtickcontroller");
+        }
         if (mixinClassName.startsWith("com.radiance.mixins.mod_support.flywheel.")) {
             return ENABLED && ModSupport.FLYWHEEL;
         }

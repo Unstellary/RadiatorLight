@@ -66,6 +66,7 @@
     "vulkan_render_integration.ParticleMixins",
     "vulkan_render_integration.ParticleManagerMixins",
     "vulkan_render_integration.RenderLayerMixins",
+    "mod_support.createtickcontroller.DrawMergeCaptureMixins",
     "vulkan_render_integration.RenderPhaseLightmapMixins",
     "vulkan_render_integration.RenderPhaseMixins",
     "vulkan_render_integration.RenderPhaseTargetMixins",

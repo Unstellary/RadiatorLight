@@ -15,6 +15,12 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 @Mixin(MeshData.class)
 public class BuiltBufferMixins {
 
+    /** RadiatorLight: frees the builder of a mesh copied by MeshCapture once that copy is closed. */
+    @Inject(method = "close()V", at = @At("TAIL"))
+    private void radiance$freeCapturedCopy(org.spongepowered.asm.mixin.injection.callback.CallbackInfo ci) {
+        com.radiance.client.vertex.MeshCapture.onClose((MeshData) (Object) this);
+    }
+
     @Inject(method = "unpackQuadCentroids(Ljava/nio/ByteBuffer;ILcom/mojang/blaze3d/vertex/VertexFormat;)[Lorg/joml/Vector3f;",
         at = @At(value = "HEAD"),
         cancellable = true)

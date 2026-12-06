@@ -22,4 +22,10 @@ public class OpenGLUiTextureUtilMixins {
         CallbackInfo ci) {
         OpenGLUiTextureSync.prepareImage(internalFormat, id, maxLevel + 1, width, height);
     }
+
+    /** RadiatorLight: textures freed directly with TextureUtil (not through AbstractTexture) also free their Vulkan copy. */
+    @Inject(method = "releaseTextureId(I)V", at = @At(value = "HEAD"), remap = false)
+    private static void releaseNativeCopy(int id, CallbackInfo ci) {
+        OpenGLUiTextureSync.release(id);
+    }
 }

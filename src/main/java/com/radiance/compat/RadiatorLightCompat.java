@@ -194,6 +194,7 @@ public final class RadiatorLightCompat {
      * right away (loads all target classes), so conflicts are reported even on a GPU that cannot start the path tracer.
      */
     public static void runTestAuditIfRequested() {
+        if (Boolean.getBoolean("radiatorlight.test.meshcapture")) MeshCaptureSelfTest.run();
         if (!Boolean.getBoolean("radiatorlight.test.audit")) return;
         LOGGER.warn("[RadiatorLight] Test mode: running Mixin audit");
         org.spongepowered.asm.mixin.MixinEnvironment.getCurrentEnvironment().audit();
@@ -224,6 +225,10 @@ public final class RadiatorLightCompat {
     }
 
     // ------------------------------------------------------------------------------------------------------------
+
+    public static boolean isLoaded(String id) {
+        return mod(id).isPresent();
+    }
 
     private static Optional<IModInfo> mod(String id) {
         try {
