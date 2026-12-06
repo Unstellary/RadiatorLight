@@ -72,7 +72,9 @@ public abstract class UnicodeTextureGlyphMixins {
                                 (Object) image).radiance$getPointer();
                         MemoryUtil.memCopy(sourcePointer, imagePointer, sourceSizeBytes);
                         ((INativeImageExt) (Object) image).radiance$setTarget(
-                            TextureTracker.captureTarget(textureId));
+                            TextureTracker.captureTargetOrNull(textureId));
+                        // The upload may run later from the render queue: bind the page it belongs to.
+                        RenderSystem.bindTexture(textureId);
                         image.upload(level, offsetX, offsetY, sourceOffsetX, sourceOffsetY,
                             width, height, false, false, false, false);
                     }

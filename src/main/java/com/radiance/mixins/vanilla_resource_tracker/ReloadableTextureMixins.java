@@ -17,6 +17,6 @@ public abstract class ReloadableTextureMixins extends AbstractTextureMixins {
     public void setTargetIDBeforeUpload(NativeImage image, boolean blur, boolean clamp,
         CallbackInfo ci) {
         int id = getId();
-        ((INativeImageExt) (Object) image).radiance$setTarget(TextureTracker.captureTarget(id));
+        ((INativeImageExt) (Object) image).radiance$setTarget(TextureTracker.captureTargetOrNull(id));
     }
 }

@@ -1,7 +1,7 @@
 package com.radiance.mixins.opengl_ui;
 
 import com.radiance.client.constant.VulkanConstants;
-import com.radiance.client.proxy.vulkan.TextureProxy;
+import com.radiance.client.opengl_ui.OpenGLUiTextureSync;
 import net.minecraft.client.renderer.texture.AbstractTexture;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -28,7 +28,7 @@ public class OpenGLUiAbstractTextureMixins {
         if (id < 0) {
             return;
         }
-        TextureProxy.setFilter(id,
+        OpenGLUiTextureSync.setFilter(id,
             (bilinear ? VulkanConstants.VkFilter.VK_FILTER_LINEAR
                 : VulkanConstants.VkFilter.VK_FILTER_NEAREST).getValue(),
             mipmap ? (bilinear
@@ -40,7 +40,7 @@ public class OpenGLUiAbstractTextureMixins {
     @Inject(method = "releaseId()V", at = @At(value = "HEAD"))
     public void releaseNativeTexture(CallbackInfo ci) {
         if (id >= 0) {
-            TextureProxy.releaseTexture(id);
+            OpenGLUiTextureSync.release(id);
         }
     }
 }

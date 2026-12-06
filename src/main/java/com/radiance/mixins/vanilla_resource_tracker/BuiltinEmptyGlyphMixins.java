@@ -50,7 +50,7 @@ public abstract class BuiltinEmptyGlyphMixins {
 
             @Override
             public void upload(int id, int x, int y) {
-                ((INativeImageExt) (Object) image).radiance$setTarget(TextureTracker.captureTarget(id));
+                ((INativeImageExt) (Object) image).radiance$setTarget(TextureTracker.captureTargetOrNull(id));
                 upload(x, y);
             }
 

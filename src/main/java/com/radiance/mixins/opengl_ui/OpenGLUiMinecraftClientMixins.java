@@ -99,6 +99,8 @@ public class OpenGLUiMinecraftClientMixins {
                 initFailure.get());
         }
 
+        // RadiatorLight: textures created before this point get their Vulkan copy now (content, filter, wrap).
+        com.radiance.client.opengl_ui.OpenGLUiTextureSync.markNativeReady();
         Pipeline.loadPipeline();
         Pipeline.build();
         RenderSystem.apiDescription = "Vulkan 1.4 + OpenGL UI";

@@ -19,6 +19,6 @@ public abstract class OverlayTextureMixins {
         texture.bind();
         NativeImage nativeImage = texture.getPixels();
         ((INativeImageExt) (Object) nativeImage).radiance$setTarget(
-            TextureTracker.captureTarget(texture.getId()));
+            TextureTracker.captureTargetOrNull(texture.getId()));
     }
 }

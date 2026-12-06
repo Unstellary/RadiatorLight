@@ -2,7 +2,7 @@ package com.radiance.mixins.opengl_ui;
 
 import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.blaze3d.platform.TextureUtil;
-import com.radiance.client.proxy.vulkan.TextureProxy;
+import com.radiance.client.opengl_ui.OpenGLUiTextureSync;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -20,6 +20,6 @@ public class OpenGLUiTextureUtilMixins {
         int width,
         int height,
         CallbackInfo ci) {
-        TextureProxy.prepareImage(internalFormat, id, maxLevel + 1, width, height);
+        OpenGLUiTextureSync.prepareImage(internalFormat, id, maxLevel + 1, width, height);
     }
 }

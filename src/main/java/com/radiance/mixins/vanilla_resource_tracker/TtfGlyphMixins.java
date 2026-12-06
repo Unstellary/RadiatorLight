@@ -90,7 +90,7 @@ public class TtfGlyphMixins {
                 FT_Face fT_Face = this$0.validateFontOpen();
                 if (nativeImage.copyFromFont(fT_Face, index)) {
                     ((INativeImageExt) (Object) nativeImage).radiance$setTarget(
-                        TextureTracker.captureTarget(id));
+                        TextureTracker.captureTargetOrNull(id));
                     nativeImage.upload(0, x, y, 0, 0, width, height, false, false, false,
                         true);
                 } else {

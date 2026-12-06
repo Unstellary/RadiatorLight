@@ -35,6 +35,19 @@ public class TextureTracker {
         return new TextureTarget(id, texture.generation());
     }
 
+    /**
+     * RadiatorLight: like {@link #captureTarget(int)}, but with the OpenGL UI backend a texture unknown to Vulkan
+     * (created with raw GL calls by another mod, or created before the native renderer was ready) gives null: the
+     * OpenGL upload still happens and the Vulkan copy is skipped (or resynchronised later) instead of crashing.
+     */
+    public static TextureTarget captureTargetOrNull(int id) {
+        if (!com.radiance.client.ui.UiBackendBuildConfig.OPENGL_UI) {
+            return captureTarget(id);
+        }
+        Texture texture = GLID2Texture.get(id);
+        return texture == null ? null : new TextureTarget(id, texture.generation());
+    }
+
     public static Texture currentTexture(TextureTarget target) {
         if (target == null) {
             return null;

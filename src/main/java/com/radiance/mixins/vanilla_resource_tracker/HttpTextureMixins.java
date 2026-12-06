@@ -17,6 +17,6 @@ public abstract class HttpTextureMixins extends AbstractTextureMixins {
             target = "Lcom/mojang/blaze3d/platform/NativeImage;upload(IIIZ)V"))
     private void captureTargetBeforeUpload(NativeImage image, CallbackInfo ci) {
         ((INativeImageExt) (Object) image).radiance$setTarget(
-            TextureTracker.captureTarget(getId()));
+            TextureTracker.captureTargetOrNull(getId()));
     }
 }

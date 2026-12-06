@@ -3,10 +3,12 @@ package com.radiance.mixins.opengl_ui;
 import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.radiance.client.constant.VulkanConstants;
+import com.radiance.client.opengl_ui.OpenGLUiTextureSync;
 import com.radiance.client.profiler.Profiler;
 import com.radiance.client.proxy.vulkan.RendererProxy;
 import com.radiance.client.proxy.vulkan.TextureProxy;
 import com.radiance.client.texture.AuxiliaryTextures;
+import com.radiance.client.texture.TextureTracker;
 import com.radiance.client.texture.TextureTracker.TextureTarget;
 import com.radiance.mixin_related.extensions.vanilla_resource_tracker.INativeImageExt;
 import java.util.List;
@@ -76,11 +78,17 @@ public abstract class OpenGLUiNativeImageMixins implements
         try {
             INativeImageExt nativeImageExt = (INativeImageExt) this;
             TextureTarget target = nativeImageExt.radiance$getTarget();
-            if (target == null) {
+            if (target == null || !OpenGLUiTextureSync.tracked(target.id())) {
+                // Not known to Vulkan (yet): the OpenGL upload below still happens; a texture created before the
+                // native renderer was ready is copied from OpenGL as a whole once it is.
+                return;
+            }
+            TextureTracker.Texture texture = TextureTracker.currentTexture(target);
+            if (texture == null) {
                 return;
             }
 
-            TextureProxy.setClamp(target.id(),
+            OpenGLUiTextureSync.setClamp(target.id(),
                 clamp
                     ? VulkanConstants.VkSamplerAddressMode.VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE.getValue()
                     : VulkanConstants.VkSamplerAddressMode.VK_SAMPLER_ADDRESS_MODE_REPEAT.getValue());
@@ -88,15 +96,32 @@ public abstract class OpenGLUiNativeImageMixins implements
                 AuxiliaryTextures.buildUploadRegions((NativeImage) (Object) this, nativeImageExt,
                     level, offsetX, offsetY, unpackSkipPixels, unpackSkipRows, regionWidth,
                     regionHeight);
-            TextureProxy.TextureUploadRegion mainRegion =
-                new TextureProxy.TextureUploadRegion(pixels, (int) size, width,
+            // Partial uploads (one glyph, one animated sprite frame) keep their offset and size; a pixel format that
+            // differs from the texture format (1-channel LUMINANCE vs RGBA) is converted, never reinterpreted.
+            java.nio.ByteBuffer converted = OpenGLUiTextureSync.convertIfNeeded(pixels, width, format.components(),
+                unpackSkipPixels, unpackSkipRows, regionWidth, regionHeight, texture.channel());
+            OpenGLUiTextureSync.logUpload(target.id(), texture, format, level, offsetX, offsetY, regionWidth,
+                regionHeight, converted != null);
+            TextureProxy.TextureUploadRegion mainRegion = converted == null
+                ? new TextureProxy.TextureUploadRegion(pixels, (int) size, width,
                     target.id(), unpackSkipPixels, unpackSkipRows, offsetX, offsetY,
                     regionWidth, regionHeight, level, TextureProxy.UPLOAD_KIND_MAIN, format.components(),
+                    target.generation())
+                : new TextureProxy.TextureUploadRegion(org.lwjgl.system.MemoryUtil.memAddress(converted),
+                    converted.capacity(), regionWidth, target.id(), 0, 0, offsetX, offsetY,
+                    regionWidth, regionHeight, level, TextureProxy.UPLOAD_KIND_MAIN, texture.channel(),
                     target.generation());
-            if (auxiliaryRegions.isEmpty()) {
-                TextureProxy.queueUploadRegion(mainRegion);
-            } else {
-                TextureProxy.queueUploads(mainRegion, auxiliaryRegions);
+            try {
+                if (auxiliaryRegions.isEmpty()) {
+                    TextureProxy.queueUploadRegion(mainRegion);
+                } else {
+                    TextureProxy.queueUploads(mainRegion, auxiliaryRegions);
+                }
+            } finally {
+                if (converted != null) {
+                    TextureProxy.flushUploadBatch();
+                    org.lwjgl.system.MemoryUtil.memFree(converted);
+                }
             }
         } finally {
             if (close) {

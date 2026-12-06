@@ -16,7 +16,6 @@
     "vanilla_resource_tracker.AbstractTextureMixins",
     "vanilla_resource_tracker.BitmapFontGlyphMixins",
     "vanilla_resource_tracker.BuiltinEmptyGlyphMixins",
-    "vanilla_resource_tracker.FontStorageMixins",
     "vanilla_resource_tracker.FontManagerMixins",
     "vanilla_resource_tracker.GlyphAtlasTextureMixins",
     "vanilla_resource_tracker.HttpTextureMixins",

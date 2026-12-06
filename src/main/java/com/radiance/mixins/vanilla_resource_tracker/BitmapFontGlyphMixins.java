@@ -80,7 +80,7 @@ public abstract class BitmapFontGlyphMixins {
 
             @Override
             public void upload(int id, int u, int v) {
-                ((INativeImageExt) (Object) image).radiance$setTarget(TextureTracker.captureTarget(id));
+                ((INativeImageExt) (Object) image).radiance$setTarget(TextureTracker.captureTargetOrNull(id));
                 upload(u, v);
             }
 
